@@ -9,9 +9,10 @@ import type { ClipRect } from "../src/sprite-clip.js";
 import { WebGpuRuntime } from "../src/webgpu-runtime.js";
 import { fakeBitmap, fakePlatform, type FakeDevice } from "./gpu-fixture.js";
 
-// Digests pin the authoring output of the revision before the unclipped-preparation change:
-// packed instance bytes, textures, sort order, per-sprite clip assignment, encoded scissors and
-// draws, and upload sizes. Any change to them is a behaviour change, not a refactor.
+// Digests pin the authoring output of the revision before the unclipped-preparation change,
+// with snapped odd sizes placed from the rounded centre: packed instance bytes, textures, sort
+// order, per-sprite clip assignment, encoded scissors and draws, and upload sizes. Any change
+// to them is a behaviour change, not a refactor.
 const EXPECTED: Record<string, string> = {
     "none snap=false zoom=false": "0fa0b31ed2d3ccd8",
     "shared snap=false zoom=false": "b12d1241bc7caff4",
@@ -23,20 +24,20 @@ const EXPECTED: Record<string, string> = {
     "alternating snap=false zoom=true": "e6a9a9b36c09355d",
     "unclippedThenClipped snap=false zoom=true": "a1c558a5e6cd2626",
     "clippedThenUnclipped snap=false zoom=true": "d796b7225087fece",
-    "none snap=true zoom=false": "18334bc754cb036f",
-    "shared snap=true zoom=false": "058bceeafcb6315f",
-    "alternating snap=true zoom=false": "2a141a9ee427bf30",
-    "unclippedThenClipped snap=true zoom=false": "c7706294253eea27",
-    "clippedThenUnclipped snap=true zoom=false": "6171ca6a1f955639",
-    "none snap=true zoom=true": "e1b783e7653f31b3",
-    "shared snap=true zoom=true": "8557dadf3fd8498e",
-    "alternating snap=true zoom=true": "cb43aeef9aa45e64",
-    "unclippedThenClipped snap=true zoom=true": "07d8b876c484074c",
-    "clippedThenUnclipped snap=true zoom=true": "f7cb5fe80db845cb",
-    "reused grown": "79ba92b5436d83b7",
-    "reused reset smaller": "16feb344dffa72c9",
-    "reused reset regrown": "154cdef275050d90",
-    "reused reset unclipped after clips": "8e5db3bccc0b798e",
+    "none snap=true zoom=false": "7349851dccdfeb9a",
+    "shared snap=true zoom=false": "06a31bc1e5c41b89",
+    "alternating snap=true zoom=false": "9e407f7fadd2a2b1",
+    "unclippedThenClipped snap=true zoom=false": "02b4ff163d45156e",
+    "clippedThenUnclipped snap=true zoom=false": "f00047d69716ca62",
+    "none snap=true zoom=true": "46f9a962f43bfa48",
+    "shared snap=true zoom=true": "f9d9ddb1028589ea",
+    "alternating snap=true zoom=true": "00d3a8b43a207a55",
+    "unclippedThenClipped snap=true zoom=true": "197b0d0b9f368d70",
+    "clippedThenUnclipped snap=true zoom=true": "7153abb4c0300ba2",
+    "reused grown": "0b8aa13ea35484c5",
+    "reused reset smaller": "9c9a84d3d5d59765",
+    "reused reset regrown": "84a4e4b399c6fab8",
+    "reused reset unclipped after clips": "d186a2816a91480f",
 };
 
 const A: ClipRect = { x: 4, y: 6, width: 20, height: 10 },

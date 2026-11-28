@@ -246,11 +246,14 @@ export class Frame {
      * Frame.add stays within V8's default inlining budget in hot authoring loops. The single
      * `Math` lookup keeps the bytecode small enough to inline after sprite() and add().
      *
-     * Snapping rounds the translation corner, `round(x - hx)`, computed as
-     * `round(x - frac(hx)) - floor(hx)`: exact integers, and identical to the former centre
-     * rounding whenever the half extent `hx` is an integer (even unrotated sizes). The half
-     * extent is first quantized to 2^-20 so quarter-turn trigonometric noise
-     * (cos(π/2) ≈ 6e-17) cannot move half-pixel ties; multiples of 2^-20, integers
+     * Snapping places the translation corner on a whole pixel. The split depends on the half
+     * extent `hx` in render pixels, not on the rotation: a whole or half-integer `hx` (integer
+     * extents unrotated or at quarter turns, and any rotation that lands on one) snaps from
+     * the rounded centre, `round(x) - ceil(hx)`, so odd and even extents sharing a centre
+     * keep a constant offset; other extents round the corner, `round(x - hx)`. Both are
+     * computed as `round(x - frac(hx)) - floor(hx)`, with `round(x) - 1` for the half, giving
+     * exact integers. The half extent is first quantized to 2^-20 so quarter-turn trigonometric
+     * noise (cos(π/2) ≈ 6e-17) cannot move half-pixel ties; multiples of 2^-20, integers
      * included, are unchanged.
      */
     private packAffine(o: number, x: number, y: number, w: number, h: number, angle: number) {
@@ -269,8 +272,10 @@ export class Frame {
                 qy = round(hy * SNAP_GRID) / SNAP_GRID;
             const fx = floor(qx),
                 fy = floor(qy);
-            d[o] = round(x - (qx - fx)) - fx;
-            d[o + 1] = round(y - (qy - fy)) - fy;
+            const rx = qx - fx,
+                ry = qy - fy;
+            d[o] = (rx === 0.5 ? round(x) - 1 : round(x - rx)) - fx;
+            d[o + 1] = (ry === 0.5 ? round(y) - 1 : round(y - ry)) - fy;
         } else {
             d[o] = x - hx;
             d[o + 1] = y - hy;

@@ -195,7 +195,7 @@ u0, v0, du, dv, r, g, b, a`. The first six values transform unit-square corners:
 `position = translation + corner.x * (ix, iy) + corner.y * (jx, jy)`.
 Authoring still uses centered XY, signed size and rotation radians. Camera/shake
 subtraction and zoom scaling happen before affine conversion; with `pixelSnap` the packed translation
-is then rounded (see [interpolation and discontinuities](#interpolation-and-discontinuities)). Sorting
+is then snapped to a whole pixel (see [interpolation and discontinuities](#interpolation-and-discontinuities)). Sorting
 remains scene, layer, depth and insertion. Adjacent sprites with the same texture batch
 without texture-driven reordering; [clips](#sprite-clipping) also split runs. CPU/GPU buffers grow geometrically; there is no
 per-entity GPU object or ECS access from rendering.
@@ -258,16 +258,24 @@ Camera base and gameplay poses share interpolation; snapping happens after compo
 inspection. Stack selection and this flag choose the same alpha for `Frame.scene`
 and the authored render callback; it changes no simulation state. Frame preparation
 subtracts interpolated camera plus shake, multiplies the offset and size by the interpolated
-zoom, then, when `pixelSnap` is true, rounds the
-packed translation `(tx, ty)` with `Math.round`; the linear part `(ix, iy, jx, jy)` is
-unchanged and the centre moves at most half a pixel per axis. Unrotated and quarter-turn
-quads with integer sizes, including odd and negative (flipped) sizes, cover whole pixels;
-flipping does not change the covered pixels, and even-sized unrotated quads keep their
-previous placement. Other rotations snap only the translation corner. Screen-space
-sprites bypass camera/shake/zoom but still snap. Packed coordinates are float32; JavaScript
-half-pixel rounding (ties toward +∞) applies, including negative coordinates. At integer
-zoom, snapped integer sizes map each texel to zoom × zoom whole pixels; at other zooms only
-the translation corner is whole.
+zoom, then, when `pixelSnap` is true, moves the packed translation `(tx, ty)` to a whole
+pixel; the linear part `(ix, iy, jx, jy)` is unchanged. Snapping works per axis in render
+pixels, after zoom: `c` is the composed centre and `h` the signed half extent of the packed
+quad, quantized to 2^-20. When `h` is a whole number or a whole number plus one half,
+`tx = Math.round(c) - Math.ceil(h)`. This holds for unrotated and quarter-turn quads whose
+size times zoom is an integer `n`, including odd and negative (flipped) sizes, and for any
+other rotation whose half extent lands on such a value. Those quads cover `|n|` whole pixels
+starting at `Math.round(c) - Math.ceil(|n| / 2)`; flipping does not change the covered
+pixels, and even extents keep their previous placement. Odd and even extents that share a
+centre keep a constant relative offset of `|n_even| / 2 - ceil(|n_odd| / 2)` pixels for
+positive and negative centres and at half-pixel ties, because both round the same centre
+with JavaScript rounding (ties toward +∞). Even extents centre on `Math.round(c)`; odd
+extents centre half a pixel before it, so their centre moves less than one pixel. Every other
+half extent rounds the corner, `Math.round(c - h)`, with the same ties toward +∞, including
+negative coordinates, and the centre moves at most half a pixel per axis.
+Screen-space sprites bypass camera/shake/zoom but still snap. Packed coordinates are
+float32. At integer zoom, snapped integer sizes map each texel to zoom × zoom whole pixels;
+at other zooms only the translation corner is whole.
 
 WebGPU uses the premultiplied pipeline and retained source ownership described above. The shared asset cache follows the opt-in retention policy below.
 

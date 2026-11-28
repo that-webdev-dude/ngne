@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { Camera, emptyInput, Frame, Game, pressed } from "../src/index.js";
 import type { SceneDefinition } from "../src/index.js";
-import { centerX, centerY } from "./frame-values.js";
+import { centerX, centerY, snapCentreShift } from "./frame-values.js";
 
 const bytes = (values: Float32Array) =>
     new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
@@ -177,8 +177,11 @@ test("snapped integer camera zoom maps every texel to whole pixels", () => {
                             }
                             const screenX = (x - view.x) * zoom,
                                 screenY = (sprite.y - view.y) * zoom;
-                            assert.ok(Math.abs(tx + (ix + jx) / 2 - screenX) <= 0.5 + 1e-6);
-                            assert.ok(Math.abs(ty + (iy + jy) / 2 - screenY) <= 0.5 + 1e-6);
+                            // Odd snapped spans centre half a pixel before the rounded centre.
+                            const shiftX = snapCentreShift(tx, ix, jx, screenX),
+                                shiftY = snapCentreShift(ty, iy, jy, screenY);
+                            assert.ok(Math.abs(shiftX) <= 0.5 + 1e-6);
+                            assert.ok(Math.abs(shiftY) <= 0.5 + 1e-6);
                         }
         }
 });

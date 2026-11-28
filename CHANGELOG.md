@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- With `camera.pixelSnap` true, quads whose snapped extent on an axis is an odd number of render pixels now snap from the rounded centre like even extents: the covered pixels start at `round(c) - ceil(|n| / 2)`, where `n` is the size times zoom. At zoom 1 this is unrotated and quarter-turn quads of odd integer size; zoom can make an even size odd (size 2 at zoom 2.5 spans 5 pixels and can move) or an odd size even (size 3 at zoom 2 spans 6 pixels and does not move). A rotation other than a quarter turn takes the same rule when its half extent lands on a whole number plus one half (a 5 × 5 quad at `atan2(3, 4)`). Odd and even extents that share a centre keep a constant relative offset while they move, including at negative centres and half-pixel ties (`Math.round` ties toward +∞). At zoom 1, odd sizes cover the same pixels as in 0.3.x, still on whole pixels and texel for pixel, flipped or not. Even extents, other half extents and `pixelSnap = false` output are unchanged. Consumers that subtract 0.5 from the centre of odd sizes to restore the 0.3.x alignment drop that offset when they upgrade; tests that assert the exact 0.4.0 corner of an odd-extent snapped quad update that expectation. See [interpolation and discontinuities](docs/contracts/browser-and-presentation.md#interpolation-and-discontinuities).
+
 ## [0.4.0] - 2026-11-18
 
 ### Added

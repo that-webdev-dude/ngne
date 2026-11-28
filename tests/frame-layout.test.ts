@@ -11,7 +11,7 @@ import {
     QUAD_CORNER_BUFFER_LAYOUT,
 } from "../src/quad-layout.js";
 import { FRAME_UNIFORM_BYTES, getQuadShaderSource } from "../src/quad-shader.js";
-import { centerX, centerY } from "./frame-values.js";
+import { centerX, centerY, snapCentreShift } from "./frame-values.js";
 
 test("packed affine fields, attributes and WGSL independently describe the same 56-byte instance", () => {
     assert.deepEqual(QUAD_FIELDS, {
@@ -106,15 +106,15 @@ test("WebGPU packing and sorted repacking contain no per-sprite subviews or wrap
     for (let i = 0; i < 10000; i++) frame.rect(i, -i, 1, 2, 0xffffff);
     assert.equal(frame.count, 10000);
     assert.ok(frame.data.length >= 140000);
-    // Snapped odd widths place the corner on a whole pixel: round(9999 - 0.5) + 0.5.
-    assert.equal(centerX(frame, 9999), 9999.5);
+    // Snapped odd widths snap from the rounded centre: round(9999) - 1 + 0.5.
+    assert.equal(centerX(frame, 9999), 9998.5);
     frame.sort();
     frame.reset();
     frame.rect(7, 9, 1, 1, 0xffffff);
     frame.sort();
     assert.deepEqual(frame.order, [0]);
     assert.equal(frame.textures.length, 1);
-    assert.equal(centerX(frame), 7.5);
+    assert.equal(centerX(frame), 6.5);
     frame.reset();
     frame.sort();
     assert.equal(frame.order.length, 0);
@@ -197,21 +197,107 @@ test("pixel snap places unrotated odd, even and flipped quads on whole-pixel cor
                         const [tx, ty, ix, iy, jx, jy] = packed.frame.data;
                         assert.ok(Number.isInteger(tx) && Number.isInteger(ty));
                         // `+ 0` folds -0 into 0: zero's sign is not a position.
-                        assert.equal(tx + 0, Math.round(packed.x - width / 2) + 0);
-                        assert.equal(ty + 0, Math.round(packed.y - height / 2) + 0);
+                        assert.equal(tx + 0, Math.round(packed.x) - Math.ceil(width / 2) + 0);
+                        assert.equal(ty + 0, Math.round(packed.y) - Math.ceil(height / 2) + 0);
                         assert.ok(ix === width && iy === 0 && jx === 0 && jy === height);
                         // Covered pixels are |size| whole pixels, independent of the flip sign.
                         assert.equal(
                             Math.min(tx, tx + ix) + 0,
-                            Math.round(packed.x - Math.abs(width) / 2) + 0,
+                            Math.round(packed.x) - Math.ceil(Math.abs(width) / 2) + 0,
                         );
                         assert.equal(
                             Math.min(ty, ty + jy) + 0,
-                            Math.round(packed.y - Math.abs(height) / 2) + 0,
+                            Math.round(packed.y) - Math.ceil(Math.abs(height) / 2) + 0,
                         );
-                        assert.ok(Math.abs(tx + ix / 2 - packed.x) <= 0.5);
-                        assert.ok(Math.abs(ty + jy / 2 - packed.y) <= 0.5);
+                        // The centre is the rounded centre, half a pixel before it for odd sizes.
+                        const oddX = (Math.abs(width) % 2) / 2,
+                            oddY = (Math.abs(height) % 2) / 2;
+                        assert.equal(tx + ix / 2 + 0, Math.round(packed.x) - oddX + 0);
+                        assert.equal(ty + jy / 2 + 0, Math.round(packed.y) - oddY + 0);
                     }
+});
+
+/** Left and top covered pixel of a packed axis-aligned or quarter-turn quad. */
+function coveredOrigin(frame: Frame): [number, number] {
+    const [tx, ty, ix, iy, jx, jy] = frame.data;
+    return [
+        Math.round(Math.min(tx, tx + ix, tx + jx, tx + ix + jx)) + 0,
+        Math.round(Math.min(ty, ty + iy, ty + jy, ty + iy + jy)) + 0,
+    ];
+}
+
+/** Every 1/64 of a pixel across positive, negative and half-pixel-tie centres. */
+function parityCentres(): number[] {
+    const centres: number[] = [];
+    for (const base of [-1000, -3, -1, 0, 2, 4096])
+        for (let k = 0; k < 64; k++) centres.push(base + k / 64);
+    return centres;
+}
+
+test("pixel snap keeps odd and even quads that share a centre at a constant relative offset", () => {
+    const centres = parityCentres();
+    const pairs = [
+        [7, 16],
+        [5, 2],
+        [1, 2],
+        [-3, 4],
+        [17, -16],
+        [-1, -2],
+    ];
+    for (const { camera, alpha } of snapCameras())
+        for (const screen of [false, true])
+            for (const [odd, even] of pairs)
+                for (const rotation of [undefined, 0, Math.PI / 2, Math.PI]) {
+                    const offsets = new Set<string>();
+                    for (const x of centres) {
+                        const y = 0.375 - x;
+                        const pack = (size: number) => {
+                            const sprite = { x, y, width: size, height: size, rotation, screen };
+                            const packed = packOne(camera, alpha, sprite);
+                            const [left, top] = coveredOrigin(packed.frame);
+                            // Both parities snap from one rounding of the composed centre.
+                            const half = Math.ceil(Math.abs(size) / 2);
+                            assert.equal(left, Math.round(packed.x) - half + 0);
+                            assert.equal(top, Math.round(packed.y) - half + 0);
+                            // Pixels whose centres lie inside the centre-rounded quad.
+                            const legacy = legacyGeometry(packed.x, packed.y, size, size, 0, true);
+                            const legacyLeft = Math.min(legacy[0], legacy[0] + size);
+                            assert.equal(left, Math.ceil(legacyLeft - 0.5) + 0);
+                            return [left, top];
+                        };
+                        const [oddLeft, oddTop] = pack(odd);
+                        const [evenLeft, evenTop] = pack(even);
+                        offsets.add(`${oddLeft - evenLeft},${oddTop - evenTop}`);
+                    }
+                    const expected = Math.abs(even) / 2 - Math.ceil(Math.abs(odd) / 2);
+                    assert.deepEqual([...offsets], [`${expected},${expected}`]);
+                }
+});
+
+test("pixel snap parity follows the zoomed extent in render pixels", () => {
+    const centres = parityCentres();
+    // [zoom, a, b]: 2 at zoom 2.5 spans an odd 5 pixels; 3 at zoom 2 spans an even 6.
+    for (const [zoom, a, b] of [
+        [2.5, 2, 4],
+        [3, 1, 2],
+        [1.5, -2, 4],
+        [2, 3, 1],
+    ]) {
+        const camera = new Camera();
+        camera.cut(0, 0, zoom);
+        const half = (size: number) => Math.ceil(Math.abs(size * zoom) / 2);
+        const offsets = new Set<number>();
+        for (const x of centres) {
+            const pack = (size: number) => {
+                const { frame } = packOne(camera, 1, { x, y: 0, width: size, height: 1 });
+                const [left] = coveredOrigin(frame);
+                assert.equal(left, Math.round(x * zoom) - half(size) + 0);
+                return left;
+            };
+            offsets.add(pack(a) - pack(b));
+        }
+        assert.deepEqual([...offsets], [half(b) - half(a)]);
+    }
 });
 
 test("pixel snap leaves even-sized unrotated packed instances byte-identical", () => {
@@ -292,8 +378,9 @@ test("pixel snap rounds the rotated translation corner and keeps the linear part
     for (const { camera, alpha } of snapCameras())
         for (const x of snapPositions())
             for (const width of [3, -5, 4])
-                for (const height of [7, -2])
-                    for (const rotation of [...quarterTurns, 0.731, -2.4]) {
+                for (const height of [7, -2, 5])
+                    // atan2(3, 4) with a 5 px height gives half-integer half extents.
+                    for (const rotation of [...quarterTurns, 0.731, -2.4, Math.atan2(3, 4)]) {
                         const sprite = { x, y: 11.375 - x, width, height, rotation };
                         const packed = packOne(camera, alpha, sprite);
                         const [tx, ty, ix, iy, jx, jy] = packed.frame.data;
@@ -303,9 +390,10 @@ test("pixel snap rounds the rotated translation corner and keeps the linear part
                             bytes(packed.frame.data.slice(2, 6)),
                             bytes(unsnapped.slice(2)),
                         );
-                        // The centre moves at most half a pixel per axis.
-                        assert.ok(Math.abs(tx + (ix + jx) / 2 - packed.x) <= 0.5 + 1e-6);
-                        assert.ok(Math.abs(ty + (iy + jy) / 2 - packed.y) <= 0.5 + 1e-6);
+                        // The centre moves at most half a pixel per axis from the rounding
+                        // target, whatever the rotation.
+                        assert.ok(Math.abs(snapCentreShift(tx, ix, jx, packed.x)) <= 0.5 + 1e-6);
+                        assert.ok(Math.abs(snapCentreShift(ty, iy, jy, packed.y)) <= 0.5 + 1e-6);
                         const turn = quarterTurns.indexOf(rotation);
                         if (turn < 0) continue;
                         // Quarter turns of integer sizes cover whole pixels at every corner,
@@ -329,11 +417,11 @@ test("pixel snap rounds the rotated translation corner and keeps the linear part
                             turn === 1 ? [width, height] : [height, width].map(Math.abs);
                         assert.equal(
                             Math.min(...xs) + 0,
-                            Math.round(packed.x - Math.abs(spanX) / 2) + 0,
+                            Math.round(packed.x) - Math.ceil(Math.abs(spanX) / 2) + 0,
                         );
                         assert.equal(
                             Math.min(...ys) + 0,
-                            Math.round(packed.y - Math.abs(spanY) / 2) + 0,
+                            Math.round(packed.y) - Math.ceil(Math.abs(spanY) / 2) + 0,
                         );
                     }
 });
