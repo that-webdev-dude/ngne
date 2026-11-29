@@ -149,7 +149,7 @@ test("tilemap plan authors dense layer-ordered tiles grouped by tileset", () => 
     ]);
 });
 
-test("tilemap frames take the fast path at 66,560 quads and the comparator at 524,288", () => {
+test("tilemap frames skip the comparator at 66,560 and 524,288 quads", () => {
     const live = new Frame();
     live.scene(new Camera(), 1);
     emitTilemap(live, tilemapPlan(66560, 130));
@@ -160,11 +160,8 @@ test("tilemap frames take the fast path at 66,560 quads and the comparator at 52
     const fitted = new Frame();
     fitted.scene(new Camera(), 1);
     emitTilemap(fitted, tilemapPlan(524288, 256));
-    assert.deepEqual(sortFastPathGuard(fitted), {
-        eligible: false,
-        failingGuard: "count above 262,144 (1 MiB index scratch cap)",
-    });
-    assert.equal(observedSort(fitted), true);
+    assert.deepEqual(sortFastPathGuard(fitted), { eligible: true, failingGuard: null });
+    assert.equal(observedSort(fitted), false);
     assert.ok(fitted.order.every((index, position) => index === position));
 });
 
@@ -215,14 +212,23 @@ test("fast-path guard mirror agrees with the observed sort path", () => {
             "more than one scene",
         ],
     ];
-    for (const [name, author, failingGuard] of cases) {
-        const frame = new Frame();
-        frame.scene(new Camera(), 1);
-        for (let i = 0; i < 40960; i++) author(frame, i);
-        const guard = sortFastPathGuard(frame);
-        assert.equal(guard.failingGuard, failingGuard, name);
-        assert.equal(observedSort(frame), !guard.eligible, name);
-    }
+    // Above the scatter bound, out-of-order layers fail at their first inversion.
+    const unscattered = "out-of-order layers above 262,144 (1 MiB index scratch cap)";
+    const above: Record<string, string> = {
+        "interleaved layers": unscattered,
+        "wide layers": unscattered,
+        "depth after interleaving": unscattered,
+    };
+    for (const count of [40960, 270336])
+        for (const [name, author, failingGuard] of cases) {
+            const frame = new Frame();
+            frame.scene(new Camera(), 1);
+            for (let i = 0; i < count; i++) author(frame, i);
+            const guard = sortFastPathGuard(frame);
+            const expected = count > 262144 ? (above[name] ?? failingGuard) : failingGuard;
+            assert.equal(guard.failingGuard, expected, `${name} at ${count}`);
+            assert.equal(observedSort(frame), !guard.eligible, `${name} at ${count}`);
+        }
     const small = new Frame();
     small.scene(new Camera(), 1);
     small.rect(0, 0, 1, 1, 0);

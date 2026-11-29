@@ -161,7 +161,7 @@ export class Frame {
     sort() {
         this.order.length = this.count;
         this.textures.length = this.count;
-        if (this.count >= 32768 && this.count <= 262144 && this.sortLayers()) return;
+        if (this.count >= 32768 && this.sortLayers()) return;
         this.order.sort(
             (a, b) =>
                 this.scenes[a] - this.scenes[b] ||
@@ -170,9 +170,14 @@ export class Frame {
                 a - b,
         );
     }
-    /** Single-scene/common-depth identity input reduces the key to layer -> insertion. */
+    /**
+     * Single-scene/common-depth identity input reduces the key to layer -> insertion. Proven
+     * canonical input returns at any count; only the counting scatter is bounded, so its
+     * scratch stays within 1 MiB of indices plus 256 bytes of cursors.
+     */
     private sortLayers(): boolean {
         const count = this.count,
+            scatter = count <= 262144,
             order = this.order,
             layers = this.layers,
             scene = this.scenes[0],
@@ -189,14 +194,19 @@ export class Frame {
             if (this.depths[i] !== depth)
                 return ordered && this.isDepthTailOrdered(i, scene, min, max);
             // With a common depth, nondecreasing layers prove insertion-order input sorted.
-            // Interleaved input stops this comparison at its first inversion.
-            if (ordered && layer < max) ordered = false;
+            // Interleaved input stops this comparison at its first inversion; above the
+            // scatter bound only the proof can skip the comparator, so the scan ends there.
+            if (ordered && layer < max) {
+                if (!scatter) return false;
+                ordered = false;
+            }
             if (layer < min) min = layer;
             if (layer > max) max = layer;
         }
         const span = max - min + 1;
         if (!Number.isSafeInteger(span) || span > 64) return false;
         if (ordered) return true;
+        // Unordered input reaches the scatter only at or below its bound.
         let indices = this.sortIndices;
         if (!indices || indices.length < count) {
             let capacity = indices?.length ?? 32768;

@@ -68,7 +68,8 @@ export async function startOrderInvestigation(): Promise<void> {
     if (
         !Number.isSafeInteger(count) ||
         count < 1 ||
-        count > (tilemap ? 1048576 : 128000) ||
+        // Every key fixture reaches past the sort's 262,144-quad scatter bound.
+        count > 1048576 ||
         count % 4 !== 0
     )
         throw new Error("Invalid count");

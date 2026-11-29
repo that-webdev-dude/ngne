@@ -64,8 +64,9 @@ export function auditOrder(frame: Frame) {
 
 /**
  * Names the first failing guard of `Frame.sort()`'s private layer-counting path on the
- * authored (pre-sort) frame. It copies the private bounds (32,768, 262,144, span 64) and
- * guard order from `src/renderer.ts`, so it is for naming only: the fixture's observed
+ * authored (pre-sort) frame. It copies the private bounds (32,768, span 64, and 262,144 for
+ * the counting scatter of out-of-order layers) and guard order from `src/renderer.ts`, so it
+ * is for naming only: the fixture's observed
  * comparator call is ground truth, and its `guardAgrees` field exposes drift. Update this
  * mirror and `tooling/tests/order-diagnostics.test.ts` with any change to those guards.
  */
@@ -98,6 +99,28 @@ function depthTailGuard(keys: GuardKeys, start: number, count: number): string |
     return null;
 }
 
+/** Common-depth prefix: layers in insertion order, handing off to the tail at a depth change. */
+function prefixGuard(keys: GuardKeys, depth: number, count: number): string | null {
+    const { layers, depths } = keys;
+    let ordered = true,
+        max = layers[0];
+    for (let i = 0; i < count; i++) {
+        const entry = entryGuard(keys, i);
+        if (entry) return entry;
+        if (depths[i] !== depth)
+            return ordered
+                ? depthTailGuard(keys, i, count)
+                : "mixed depths with out-of-order layers";
+        if (ordered && layers[i] < max) {
+            if (count > 262144)
+                return "out-of-order layers above 262,144 (1 MiB index scratch cap)";
+            ordered = false;
+        }
+        max = Math.max(max, layers[i]);
+    }
+    return null;
+}
+
 function layerSpan(layers: number[], count: number): number {
     let min = layers[0],
         max = min;
@@ -120,26 +143,13 @@ export function sortFastPathGuard(frame: Frame): {
     const count = frame.count,
         fail = (failingGuard: string) => ({ eligible: false, failingGuard });
     if (count < 32768) return fail("count below 32,768");
-    if (count > 262144) return fail("count above 262,144 (1 MiB index scratch cap)");
     const scene = scenes[0],
         depth = depths[0];
     if (!Number.isFinite(scene) || !Number.isFinite(depth))
         return fail("non-finite scene or depth");
     const keys: GuardKeys = { order: frame.order, scenes, layers, depths, scene };
-    let ordered = true,
-        max = layers[0];
-    for (let i = 0; i < count; i++) {
-        const entry = entryGuard(keys, i);
-        if (entry) return fail(entry);
-        if (depths[i] !== depth) {
-            if (!ordered) return fail("mixed depths with out-of-order layers");
-            const tail = depthTailGuard(keys, i, count);
-            if (tail) return fail(tail);
-            break;
-        }
-        if (layers[i] < max) ordered = false;
-        max = Math.max(max, layers[i]);
-    }
+    const entries = prefixGuard(keys, depth, count);
+    if (entries) return fail(entries);
     // Reached only when every entry passed, so the span covers the whole active prefix.
     const span = layerSpan(layers, count);
     if (!Number.isSafeInteger(span) || span > 64) return fail("layer span above 64");
