@@ -84,6 +84,17 @@ export async function createQuadRenderer(
         }
         return end;
     };
+    /** Throws for the first quad, in insertion order, whose texture is not ready. */
+    const assertTexturesReady = (frame: Frame, count: number) => {
+        // A quad with the previous quad's ID was proven ready there: one lookup per run.
+        let ready: unknown;
+        for (let i = 0; i < count; i++) {
+            const id = frame.textures[i] ?? "";
+            if (id === ready) continue;
+            if (!textures.has(id)) throw new Error("Texture is not ready: " + frame.textures[i]);
+            ready = id;
+        }
+    };
     /** Sets the pass scissor to `run` unless it already is. */
     const applyScissor = (pass: GPURenderPassEncoder) => {
         if (
@@ -202,6 +213,45 @@ export async function createQuadRenderer(
         const assertAlive = () => {
             if (disposed) throw new Error("Quad renderer is disposed");
         };
+        /** Replaces the instance buffer and upload array with room for at least `count` quads. */
+        const growInstances = (count: number) => {
+            const capacity = Math.min(
+                maxQuads,
+                unallocatable - 1,
+                Math.max(count, stats.capacity * 2),
+            );
+            if (count > capacity) throw new Error("WebGPU instance buffer allocation failed");
+            device.pushErrorScope("out-of-memory");
+            let scope: Promise<GPUError | null>;
+            let replacement: GPUBuffer;
+            try {
+                replacement = allocate(capacity * BYTES_PER_QUAD, GPUBufferUsage.VERTEX);
+            } finally {
+                scope = device.popErrorScope();
+            }
+            const allocated = replacement;
+            // Allocation failure is only known asynchronously. Frames already drawn with the
+            // invalid buffer raise uncaptured errors (reported once per device); later frames
+            // reallocate below the failed size or skip with one episode diagnostic.
+            void scope.then(
+                (error) => {
+                    if (!error || disposed || instances !== allocated) return;
+                    unallocatable = Math.min(unallocatable, capacity);
+                    stats.capacity = 0;
+                },
+                () => {
+                    /* A lost device is handled by the runtime's loss path. */
+                },
+            );
+            const previous = instances;
+            instances = replacement;
+            upload = new Float32Array(capacity * QUAD_STRIDE);
+            stats.capacity = capacity;
+            stats.bufferGrowths++;
+            // The facade submits synchronously; no unsubmitted command refers to previous.
+            previous.destroy();
+            buffers.splice(buffers.indexOf(previous), 1);
+        };
         return {
             stats,
             async binding(
@@ -257,57 +307,27 @@ export async function createQuadRenderer(
                     frame.textures.length < count
                 )
                     throw new Error("Invalid WebGPU frame count or buffer limit");
-                for (let i = 0; i < count; i++) {
-                    if (!textures.has(frame.textures[i] ?? ""))
-                        throw new Error("Texture is not ready: " + frame.textures[i]);
-                }
+                assertTexturesReady(frame, count);
                 frameClips(frame)?.validate(count);
                 frame.sort();
-                if (count > stats.capacity) {
-                    const capacity = Math.min(
-                        maxQuads,
-                        unallocatable - 1,
-                        Math.max(count, stats.capacity * 2),
-                    );
-                    if (count > capacity)
-                        throw new Error("WebGPU instance buffer allocation failed");
-                    device.pushErrorScope("out-of-memory");
-                    let scope: Promise<GPUError | null>;
-                    let replacement: GPUBuffer;
-                    try {
-                        replacement = allocate(capacity * BYTES_PER_QUAD, GPUBufferUsage.VERTEX);
-                    } finally {
-                        scope = device.popErrorScope();
-                    }
-                    const allocated = replacement;
-                    // Allocation failure is only known asynchronously. Frames already drawn with
-                    // the invalid buffer raise uncaptured errors (reported once per device); later
-                    // frames reallocate below the failed size or skip with one episode diagnostic.
-                    void scope.then(
-                        (error) => {
-                            if (!error || disposed || instances !== allocated) return;
-                            unallocatable = Math.min(unallocatable, capacity);
-                            stats.capacity = 0;
-                        },
-                        () => {
-                            /* A lost device is handled by the runtime's loss path. */
-                        },
-                    );
-                    const previous = instances;
-                    instances = replacement;
-                    upload = new Float32Array(capacity * QUAD_STRIDE);
-                    stats.capacity = capacity;
-                    stats.bufferGrowths++;
-                    // The facade submits synchronously; no unsubmitted command refers to previous.
-                    previous.destroy();
-                    buffers.splice(buffers.indexOf(previous), 1);
-                }
+                if (count > stats.capacity) growInstances(count);
+                // Identity order, common for tilemaps, gathers the active prefix as one block copy.
+                let identity = true;
                 for (let target = 0; target < count; target++) {
-                    const source = frame.order[target] * QUAD_STRIDE;
-                    const offset = target * QUAD_STRIDE;
-                    for (let field = 0; field < QUAD_STRIDE; field++)
-                        upload[offset + field] = frame.data[source + field];
+                    if (frame.order[target] !== target) {
+                        identity = false;
+                        break;
+                    }
                 }
+                if (identity) upload.set(frame.data.subarray(0, count * QUAD_STRIDE));
+                // Keep this loop inline: moved into a helper, reordered frames gathered slower.
+                else
+                    for (let quad = 0; quad < count; quad++) {
+                        const source = frame.order[quad] * QUAD_STRIDE;
+                        const offset = quad * QUAD_STRIDE;
+                        for (let field = 0; field < QUAD_STRIDE; field++)
+                            upload[offset + field] = frame.data[source + field];
+                    }
             },
             encode(
                 encoder: GPUCommandEncoder,

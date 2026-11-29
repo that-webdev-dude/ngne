@@ -14,6 +14,11 @@ import {
     tilemapPlan,
 } from "../suites/benchmarks/rendering/tilemap-fixture.js";
 import { instrumentPreparation } from "../suites/benchmarks/rendering/preparation-transform.js";
+import {
+    ORDER_KEY_FIXTURES,
+    keyDepth,
+    type OrderKeyFixture,
+} from "../suites/benchmarks/rendering/order-keys.js";
 
 test("order audit observes negative layers and active prefixes without changing submissions", () => {
     const frame = new Frame();
@@ -275,4 +280,30 @@ test("tilemap lookup tables author the same sprites as per-variant fields", () =
         expected.textures.slice(0, expected.count),
     );
     assert.ok(plan.groups.some((group) => group.variants.some((variant) => variant === 7)));
+});
+
+test("late key fixtures leave the sorted order identity up to their intended index", () => {
+    const count = 32768;
+    const firstMismatch = (keys: OrderKeyFixture) => {
+        const frame = new Frame();
+        frame.scene(new Camera(), 1);
+        for (let i = 0; i < count; i++)
+            frame.sprite({
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+                layer: Math.floor((i * 4) / count),
+                depth: keyDepth(keys, i, count),
+            });
+        frame.sort();
+        return { index: frame.order.findIndex((source, i) => source !== i), frame };
+    };
+    assert.equal(firstMismatch("late-depth").index, -1);
+    assert.equal(firstMismatch("late-depth-down").index, (count * 3) / 4);
+    const swap = firstMismatch("late-swap");
+    assert.equal(swap.index, count - 2);
+    assert.deepEqual(swap.frame.order.slice(-2), [count - 1, count - 2]);
+    assert.equal(keyDepth("layers", 0, count), undefined);
+    assert.ok(ORDER_KEY_FIXTURES.includes("late-swap"));
 });

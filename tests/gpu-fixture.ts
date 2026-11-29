@@ -274,3 +274,17 @@ export class FakeDevice extends EventTarget {
         this.loss.resolve({ reason: "destroyed", message: "Controlled fake loss" });
     }
 }
+/** Records the exact bytes of every later `writeBuffer` call on `device`, in call order. */
+export function captureBufferWrites(device: FakeDevice): Uint8Array[] {
+    const writes: Uint8Array[] = [];
+    device.queue.writeBuffer = (_buffer, _offset, data, dataOffset = 0, size = data.length) => {
+        writes.push(
+            new Uint8Array(
+                data.buffer,
+                data.byteOffset + dataOffset * data.BYTES_PER_ELEMENT,
+                size * data.BYTES_PER_ELEMENT,
+            ).slice(),
+        );
+    };
+    return writes;
+}

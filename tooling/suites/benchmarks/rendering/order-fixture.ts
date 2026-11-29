@@ -3,6 +3,7 @@ import { createGpuContext } from "../../../../src/gpu-context.js";
 import { createQuadRenderer } from "../../../../src/quad-renderer.js";
 import { preparationStages } from "./preparation-diagnostics.js";
 import { auditOrder, sortFastPathGuard } from "./order-audit.js";
+import { ORDER_KEY_FIXTURES, keyDepth } from "./order-keys.js";
 import {
     ATLAS,
     TILESETS,
@@ -42,19 +43,9 @@ export async function startOrderInvestigation(): Promise<void> {
             "Only the ordering workload is supported; Starfall Chaos replay is retired",
         );
     const audit = params.get("audit") === "1";
-    const keys = params.get("keys") ?? "layers";
-    if (
-        ![
-            "layers",
-            "mixed-depth",
-            "late-depth",
-            "late-depth-down",
-            "wide-layers",
-            "scenes",
-            "tilemap",
-        ].includes(keys)
-    )
-        throw new Error("Invalid key fixture");
+    const requestedKeys = params.get("keys") ?? "layers";
+    const keys = ORDER_KEY_FIXTURES.find((fixture) => fixture === requestedKeys);
+    if (keys === undefined) throw new Error("Invalid key fixture");
     const width = 1440,
         height = 900;
     const audits: (ReturnType<typeof auditOrder> &
@@ -65,6 +56,8 @@ export async function startOrderInvestigation(): Promise<void> {
             guardAgrees: boolean;
         })[] = [];
     const tilemap = keys === "tilemap";
+    // Decided once so rect-packed fixtures pay no per-quad depth lookup in the timed pack.
+    const depthKeys = keyDepth(keys, 0, count) !== undefined;
     if (
         !Number.isSafeInteger(count) ||
         count < 1 ||
@@ -200,7 +193,7 @@ export async function startOrderInvestigation(): Promise<void> {
                 // Both orders submit identical per-layer geometry and stable within-layer order.
                 const layer = shuffled ? i % 4 : Math.floor((i * 4) / count);
                 const row = shuffled ? Math.floor(i / 4) : i % (count / 4);
-                if (keys === "mixed-depth" || keys === "late-depth" || keys === "late-depth-down")
+                if (depthKeys)
                     frame.sprite({
                         x: (row % 360) * 4 + 2,
                         y: (Math.floor(row / 360) % 225) * 4 + 2,
@@ -210,14 +203,7 @@ export async function startOrderInvestigation(): Promise<void> {
                         alpha: 0.5,
                         layer,
                         screen: true,
-                        depth:
-                            keys === "mixed-depth"
-                                ? (i % 3) * 0.25
-                                : i === count - 1
-                                  ? keys === "late-depth-down"
-                                      ? -0.25
-                                      : 0.25
-                                  : 0,
+                        depth: keyDepth(keys, i, count),
                     });
                 else
                     frame.rect(

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Camera, Frame } from "../src/index.js";
 import { createQuadRenderer } from "../src/quad-renderer.js";
 import { QUAD_STRIDE } from "../src/quad-layout.js";
-import { FakeDevice, fakePlatform } from "./gpu-fixture.js";
+import { FakeDevice, captureBufferWrites, fakePlatform } from "./gpu-fixture.js";
 
 function keys(frame: Frame, name: string): number[] {
     const value: unknown = Reflect.get(frame, name);
@@ -375,16 +375,7 @@ async function matchComparatorUpload(count: number, layer?: (i: number) => numbe
     const device = new FakeDevice();
     // The original 65,536-quad limit, raised only as far as larger frames need.
     device.limits.maxBufferSize = 56 * Math.max(65536, count);
-    const writes: Uint8Array[] = [];
-    device.queue.writeBuffer = (_buffer, _offset, data, dataOffset = 0, size = data.length) => {
-        writes.push(
-            new Uint8Array(
-                data.buffer,
-                data.byteOffset + dataOffset * data.BYTES_PER_ELEMENT,
-                size * data.BYTES_PER_ELEMENT,
-            ).slice(),
-        );
-    };
+    const writes = captureBufferWrites(device);
     const renderer = await createQuadRenderer(device as unknown as GPUDevice, "rgba8unorm");
     await renderer.texture("a", {} as GPUTextureView);
     await renderer.texture("b", {} as GPUTextureView);

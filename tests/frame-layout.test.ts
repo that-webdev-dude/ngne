@@ -101,7 +101,9 @@ test("affine conversion preserves centered rotation, signed sizes, UV and tint a
 
 test("WebGPU packing and sorted repacking contain no per-sprite subviews or wrappers", () => {
     const source = readFileSync(new URL("../src/quad-renderer.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(source, /\.subarray\(|\.forEach\(/);
+    assert.doesNotMatch(source, /\.forEach\(/);
+    // The only subview is the identity gather's one block copy per frame.
+    assert.deepEqual(source.match(/\.subarray\(.*$/gm), [".subarray(0, count * QUAD_STRIDE));"]);
     const frame = new Frame();
     for (let i = 0; i < 10000; i++) frame.rect(i, -i, 1, 2, 0xffffff);
     assert.equal(frame.count, 10000);
