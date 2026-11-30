@@ -3,12 +3,13 @@ import { test } from "node:test";
 
 import { component, emptyInput, f64, FixedStep, Frame, Game } from "../src/index.js";
 import type { Asset, GameInspection, SceneDefinition } from "../src/index.js";
+import { at } from "./inspection-values.js";
 
 const Value = component("value", { n: f64() });
 
 test("all selected schedules precede world, event, freeze, state and FIFO stack commits", async (t) => {
     const trace: string[] = [];
-    const game = new Game<string[], string>({
+    const game: Game<string[], string> = new Game<string[], string>({
         seed: "commit-order",
         state: [],
         transition: (state, command) => {
@@ -75,7 +76,7 @@ test("all selected schedules precede world, event, freeze, state and FIFO stack 
                     assert.deepEqual(snapshot.inbox, [{ type: snapshot.definition }]);
                     assert.deepEqual(snapshot.outbox, []);
                     assert.ok(snapshot.world && typeof snapshot.world === "object");
-                    assert.deepEqual(snapshot.world.entities, [
+                    assert.deepEqual(at(snapshot.world, "entities"), [
                         {
                             index: 1,
                             generation: 0,

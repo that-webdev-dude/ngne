@@ -54,7 +54,12 @@ export function fakePlatform() {
             return { width: canvas.width, height: canvas.height, createView: () => ({}) };
         },
     };
-    const canvas = { width: 64, height: 64, getContext: () => surface } as HTMLCanvasElement;
+    // The fakes implement only the members the engine calls, so they pass through `unknown`.
+    const canvas = {
+        width: 64,
+        height: 64,
+        getContext: () => surface,
+    } as unknown as HTMLCanvasElement;
     const gpu = {
         wgslLanguageFeatures: new Set<string>(),
         getPreferredCanvasFormat: () => "bgra8unorm",
@@ -71,7 +76,7 @@ export function fakePlatform() {
                 },
             };
         },
-    } as GPU;
+    } as unknown as GPU;
     return {
         gpu,
         canvas,
@@ -104,7 +109,7 @@ export function platformFor(t: TestContext) {
 }
 export class FakeDevice extends EventTarget {
     readonly limits = { maxBufferSize: 56 * 16384, maxTextureDimension2D: 8192 };
-    readonly loss = deferred<GPUDeviceLostInfo>();
+    readonly loss = deferred<Pick<GPUDeviceLostInfo, "reason" | "message">>();
     readonly lost = this.loss.promise;
     destroyed = 0;
     copies = 0;

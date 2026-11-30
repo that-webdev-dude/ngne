@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { at, record } from "./inspection-values.js";
+
 import {
     bool,
     component,
@@ -645,15 +647,15 @@ test("component-view spatial resources stay inspection-bounded while raw columns
     await game.start(await game.prepare(scene, { key: "soa-resource" }));
     game.tick();
     const resources = game.enumerate().scenes[0].resources;
-    assert.deepEqual(resources.derived.entries, [{ view: {}, row: 0 }]);
-    assert.equal(resources.derived.probes, 4);
-    assert.doesNotMatch(JSON.stringify(resources.derived), /"0":/);
-    assert.equal(Object.keys(resources.raw.column).length, 512);
+    assert.deepEqual(at(resources, "derived", "entries"), [{ view: {}, row: 0 }]);
+    assert.equal(at(resources, "derived", "probes"), 4);
+    assert.doesNotMatch(JSON.stringify(at(resources, "derived")), /"0":/);
+    assert.equal(Object.keys(record(at(resources, "raw", "column"))).length, 512);
     assert.doesNotThrow(() => JSON.stringify(game.enumerate()));
     game.tick();
     const rebuilt = game.enumerate().scenes[0].resources;
-    assert.deepEqual(rebuilt.derived.entries, [{ view: {}, row: 0 }]);
-    assert.equal(rebuilt.derived.probes, 8);
+    assert.deepEqual(at(rebuilt, "derived", "entries"), [{ view: {}, row: 0 }]);
+    assert.equal(at(rebuilt, "derived", "probes"), 8);
 });
 
 test("game inspection stringifies null, live, and stale schema references deterministically", async () => {

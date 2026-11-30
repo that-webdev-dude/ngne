@@ -223,7 +223,7 @@ test("future transitions precede waiters, restore retained images and repeat wit
         }
     });
     await renderer.ready();
-    assert.deepEqual(order, []); // Subscription does not replay current state.
+    assert.deepEqual<string[]>(order, []); // Subscription does not replay current state.
     for (let round = 0; round < 2; round++) {
         const gate = deferred<GPUError | null>();
         platform.configureDevice((device) => {

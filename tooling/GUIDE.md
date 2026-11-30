@@ -31,7 +31,7 @@ npm run format:check
 npm run build
 ```
 
-These check engine types, tooling/benchmark types, regression tests, formatting, then type/API checks and the production build. Successful builds write the engine to `dist/engine/` and the maintained examples to `dist/examples/`. There is no root app or landing page; use the [example routes](../README.md#run-the-examples).
+These check engine, unit-test and example-test types, tooling, tooling-test and benchmark types, regression tests, formatting, then type/API checks and the production build. Successful builds write the engine to `dist/engine/` and the maintained examples to `dist/examples/`. There is no root app or landing page; use the [example routes](../README.md#run-the-examples).
 
 `format:check` only reports problems. `npm run format` rewrites files across the configured directories; review its changes.
 

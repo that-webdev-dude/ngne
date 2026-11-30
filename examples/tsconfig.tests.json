@@ -1,0 +1,9 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ES2024", "DOM", "DOM.Iterable"],
+        "types": ["node", "@webgpu/types"]
+    },
+    "include": ["*/tests/*.test.ts", "*/tests/frame-values.ts"],
+    "exclude": []
+}

@@ -106,11 +106,9 @@ async function createHarness(
     });
     const registry = createTransitionRegistry({
         levels: fixtureLevels,
-        prepare,
         overlay: createOverlay,
         audio: config.audio,
         music: config.music,
-        onError: (error) => errors.push(error),
     });
     const output = new Frame();
     await game.start(
@@ -1402,6 +1400,7 @@ test("platformer audio cues are scene scoped, optional and disposed on death rem
                     else scope.clips.push({ buffer: sound.buffer, loop: sound.loop });
                 },
                 volume() {},
+                fadeTo() {},
                 dispose() {
                     scope.disposed = true;
                 },

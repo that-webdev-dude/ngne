@@ -352,7 +352,9 @@ test("a failed shared load is evicted before an immediate retry and old releases
     const consumer = new AbortController();
     let immediateRetry: Promise<Lease<number>> | undefined;
     const detach = consumer.signal.removeEventListener.bind(consumer.signal);
-    consumer.signal.removeEventListener = (...args) => {
+    consumer.signal.removeEventListener = (
+        ...args: Parameters<AbortSignal["removeEventListener"]>
+    ) => {
         // First consumer's finally runs before the other consumer's release continuation.
         immediateRetry = assets.acquire(definition);
         detach(...args);

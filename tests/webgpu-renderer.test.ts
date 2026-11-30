@@ -210,7 +210,7 @@ test("frame faults skip submission, suppress repeated diagnostics and accept cor
         if (failure === "encode") device.failEncode = true;
         if (failure === "submit") device.failSubmit = true;
         const before = device.submissions,
-            reported = diagnostics.length;
+            reported: number = diagnostics.length;
         runtime.render(frame, 0);
         runtime.render(frame, 0);
         assert.equal(device.submissions, before, failure);

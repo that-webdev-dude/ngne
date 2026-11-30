@@ -587,11 +587,8 @@ test("raw full and offset patches preserve exact bytes in GPU writes and the rec
         const backing = new Uint8ClampedArray(whole.length + 8);
         backing.set(whole, 8);
         const full = { ...region, width: 4, height: 3 };
-        await f.runtime.updateTexture(
-            "edit",
-            { width: 4, height: 3, data: backing.subarray(8), colorSpace: "srgb" },
-            full,
-        );
+        const imageData = { width: 4, height: 3, data: backing.subarray(8), colorSpace: "srgb" };
+        await f.runtime.updateTexture("edit", imageData, full);
         applyPatch(expected, 4, whole, 4, full);
         assert.deepEqual(Array.from(device.textureWrites[2].data), Array.from(whole));
         const source = rawBytes(5, 4, 2);

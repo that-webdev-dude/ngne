@@ -1,4 +1,5 @@
 import { centerX } from "./frame-values.js";
+import { at, record } from "./inspection-values.js";
 import { World } from "../src/ecs.js";
 import { Cleanup } from "../src/primitives.js";
 import { test } from "node:test";
@@ -14,6 +15,7 @@ import {
     Camera,
     Frame,
     Assets,
+    type SceneEvent,
     type SceneSetup,
 } from "../src/index.js";
 const Position = component("position", { x: f64(), y: f64() });
@@ -158,7 +160,7 @@ test("systems see immediate values and committed state stays stable for whole ti
 test("freeze publishes at commit, longest wins, events wait, continuation runs", async () => {
     let normal = 0,
         fx = 0;
-    const seen: unknown[][] = [];
+    const seen: SceneEvent[][] = [];
     const g = await boot((s) => {
         s.system((ctx) => {
             normal++;
@@ -468,9 +470,9 @@ test("same definition mounts own independent resources and named RNG", async () 
     g.tick();
     g.tick();
     const [a, b] = g.enumerate().scenes;
-    assert.notEqual(a.resources.counter, b.resources.counter);
-    assert.deepEqual(a.resources.counter, { n: 2 });
-    assert.deepEqual(b.resources.counter, { n: 1 });
+    assert.notEqual(at(a.resources, "counter"), at(b.resources, "counter"));
+    assert.deepEqual(at(a.resources, "counter"), { n: 2 });
+    assert.deepEqual(at(b.resources, "counter"), { n: 1 });
     g.dispose();
 });
 test("cancelled speculative preparation never publishes after its loader finishes", async () => {
@@ -526,31 +528,44 @@ test("inspection is frozen detached data and cannot change runtime ownership", a
     assert.equal(Reflect.set(g, "lifecycle", "Disposed"), false);
     assert.equal(Reflect.set(g, "simulationTick", 99), false);
     assert.equal(Reflect.set(summary, "freezeRemaining", 99), false);
+    // @ts-expect-error Inspection lists are readonly; the runtime copy must reject the write.
     assert.throws(() => g.scenes.pop());
     const resources = snapshot.scenes[0].resources;
     assert.throws(() => {
-        resources.counter.nested.n = 99;
+        // @ts-expect-error Inspection records are readonly; the runtime copy must reject the write.
+        record(at(resources, "counter", "nested")).n = 99;
     });
     assert.throws(() => {
-        resources.counter.values[0] = 99;
+        // @ts-expect-error Inspection records are readonly; the runtime copy must reject the write.
+        record(at(resources, "counter", "values"))[0] = 99;
     });
     assert.throws(() => {
-        resources.map[0][1].n = 99;
+        // @ts-expect-error Inspection records are readonly; the runtime copy must reject the write.
+        record(at(resources, "map", 0, 1)).n = 99;
     });
     assert.throws(() => {
-        snapshot.scenes[0].world.entities[0].components[0].fields[0].value = 99;
+        // @ts-expect-error Inspection records are readonly; the runtime copy must reject the write.
+        record(at(snapshot.scenes[0].world, "entities", 0, "components", 0, "fields", 0)).value =
+            99;
     });
     assert.throws(() => setup?.resource("late", {}));
+    if (setup === undefined) throw new Error("Scene setup did not run");
     assert.equal("commit" in setup.world, false);
     assert.equal("enumerate" in setup.world, false);
     g.tick();
     assert.equal(g.lifecycle, "Running");
     assert.equal(g.simulationTick, 1);
     assert.equal(g.scenes[0].id, summary.id);
-    assert.equal(resources.counter.nested.n, 0);
+    assert.equal(at(resources, "counter", "nested", "n"), 0);
     assert.equal(counter.nested.n, 1);
-    assert.equal(snapshot.scenes[0].world.entities[0].components[0].fields[0].value, 4);
-    assert.equal(g.enumerate().scenes[0].world.entities[0].components[0].fields[0].value, 5);
+    assert.equal(
+        at(snapshot.scenes[0].world, "entities", 0, "components", 0, "fields", 0, "value"),
+        4,
+    );
+    assert.equal(
+        at(g.enumerate().scenes[0].world, "entities", 0, "components", 0, "fields", 0, "value"),
+        5,
+    );
     g.dispose();
 });
 

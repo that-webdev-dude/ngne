@@ -12,6 +12,7 @@ npm run typecheck:tooling
 `npm test` discovers engine tests in `tests/*.test.ts`, example tests in
 `examples/*/tests/*.test.ts`, and tooling
 regressions in `tooling/tests/*.test.ts`. Keep entry files flat; fixtures can be nested.
+`npm run typecheck` checks the engine and example tests and their non-browser helpers with Node and WebGPU types (`tests/tsconfig.json`, `examples/tsconfig.tests.json`); `npm run typecheck:tooling` checks the tooling tests. Editors resolve `tests/tsconfig.json` and `tooling/tests/tsconfig.json` for those tests.
 The browser validation entry is `suites/verification/browser/validation.ts`; it
 composes engine and maintained example checks from their owning directories.
 [Generated atlas checks](../tests/browser-atlas-lease-checks.ts) preserve image leases,
@@ -27,7 +28,7 @@ and [engine resource measurements](suites/benchmarks/content/README.md).
 ## Local engine verification
 
 `npm run verify:engine` runs, in order: formatting, all unit/tooling tests,
-tooling typechecks, root typecheck, the production build,
+tooling typechecks, the root, unit-test and example-test typechecks, the production build,
 the browser build, one package preparation, exact-manifest validation, browser
 transport/profiler capability, installed root/nested verification using that same
 manifest, and browser integration. Individual commands remain usable. Benchmarks

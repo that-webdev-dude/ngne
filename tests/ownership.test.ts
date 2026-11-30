@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { component, f64, Game } from "../src/index.js";
 import type { SceneDefinition } from "../src/index.js";
+import { at, list, record } from "./inspection-values.js";
 
 test("completed inspection retains empty archetype order and allocator reuse", async (t) => {
     const A = component("a", { n: f64() });
@@ -55,11 +56,10 @@ test("completed inspection retains empty archetype order and allocator reuse", a
     const populated = game.enumerate().scenes[0].world;
     assert.ok(populated && typeof populated === "object" && !Array.isArray(populated));
     assert.deepEqual(
-        populated.archetypes.map(({ components, entities, chunks }) => ({
-            components,
-            entities,
-            chunks,
-        })),
+        list(at(populated, "archetypes")).map((archetype) => {
+            const { components, entities, chunks } = record(archetype);
+            return { components, entities, chunks };
+        }),
         [
             {
                 components: ["a"],
@@ -73,9 +73,9 @@ test("completed inspection retains empty archetype order and allocator reuse", a
             },
         ],
     );
-    assert.deepEqual(populated.free, []);
-    assert.equal(Reflect.set(populated.archetypes[0].entities, "0", 999), false);
+    assert.deepEqual(at(populated, "free"), []);
+    assert.equal(Reflect.set(list(at(populated, "archetypes", 0, "entities")), "0", 999), false);
     game.tick();
-    assert.deepEqual(game.enumerate().scenes[0].resources.order, [0, 1]);
-    assert.deepEqual(empty.scenes[0].world.entities, []);
+    assert.deepEqual(at(game.enumerate().scenes[0].resources, "order"), [0, 1]);
+    assert.deepEqual(at(empty.scenes[0].world, "entities"), []);
 });

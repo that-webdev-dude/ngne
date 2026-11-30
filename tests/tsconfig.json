@@ -1,0 +1,14 @@
+{
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ES2024", "DOM", "DOM.Iterable"],
+        "types": ["node", "@webgpu/types"]
+    },
+    "include": [
+        "*.test.ts",
+        "gpu-fixture.ts",
+        "frame-values.ts",
+        "inspection-values.ts",
+        "interpolation-scenario.ts"
+    ]
+}
