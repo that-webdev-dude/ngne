@@ -1,5 +1,6 @@
 // BrowserSession supplies "--remote-debugging-port" and "--user-data-dir"; these launch options remain supported.
 import { BrowserSession, browserExecutable } from "../../../core/browser/session.js";
+import { PLATFORMER_START_READY, PLATFORMER_STARTED } from "../../verification/platformer-start.js";
 import { execSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -283,9 +284,9 @@ try {
         );
         if (startupError) throw new Error(`Renderer benchmark failed to start: ${startupError}`);
     } else if (IS_PLATFORMER) {
-        await waitFor(page, `document.getElementById("start")?.textContent === "Start level 1"`);
+        await waitFor(page, PLATFORMER_START_READY);
         await click(page, "start");
-        await waitFor(page, `document.getElementById("status")?.textContent !== "Ready"`);
+        await waitFor(page, PLATFORMER_STARTED);
         if (CYCLES) await waitFor(page, `${STATUS} === "Reach the blue gate"`);
     }
     const backend = await page.evaluate<Backend>(READ_BACKEND);

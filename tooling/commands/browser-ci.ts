@@ -1,6 +1,10 @@
 // NGNE_BROWSER and CHROME_BIN executable selection is delegated to BrowserSession.
 // BrowserSession supplies "--remote-debugging-port" and "--user-data-dir"; these launch options remain supported.
 import { checkNativePointer } from "../suites/verification/native-pointer.js";
+import {
+    PLATFORMER_START_READY,
+    PLATFORMER_STARTED,
+} from "../suites/verification/platformer-start.js";
 import { BrowserSession } from "../core/browser/session.js";
 import { isNavigationError } from "../core/browser/devtools.mjs";
 import { runWithCleanup, ownProcess, type CleanupRecord } from "../core/cleanup.mjs";
@@ -332,12 +336,9 @@ async function checkHello(): Promise<void> {
 
 async function checkPlatformer(): Promise<void> {
     await navigate(`${origin}/examples/platformer/`);
-    await waitFor(
-        "document.getElementById('start')?.textContent === 'Start level 1'",
-        20_000,
-        "platformer readiness",
-    );
+    await waitFor(PLATFORMER_START_READY, 20_000, "platformer readiness");
     await click("document.getElementById('start').click()");
+    await waitFor(PLATFORMER_STARTED, 30_000, "platformer leaving Ready");
     await waitFor(
         "document.getElementById('status')?.textContent === 'Reach the blue gate'",
         30_000,
