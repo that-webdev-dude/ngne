@@ -5,6 +5,16 @@ import {
     PLATFORMER_START_READY,
     PLATFORMER_STARTED,
 } from "../suites/verification/platformer-start.js";
+import {
+    ENVIRONMENT_EXPRESSION,
+    RENDERING_DEVICES_EXPRESSION,
+    observeFailedValidation,
+    parseAdapterEnvironment,
+    rendererOf,
+    type AdapterEnvironment,
+    type Renderer,
+    type RenderingDevice,
+} from "../suites/verification/validation-observation.js";
 import { BrowserSession } from "../core/browser/session.js";
 import { isNavigationError } from "../core/browser/devtools.mjs";
 import { runWithCleanup, ownProcess, type CleanupRecord } from "../core/cleanup.mjs";
@@ -19,21 +29,9 @@ interface ValidationState {
     failures: string[];
 }
 
-interface AdapterEnvironment {
-    userAgent: string;
-    secureContext: boolean;
-    adapter: {
-        vendor: string;
-        architecture: string;
-        device: string;
-        description: string;
-        isFallbackAdapter: boolean;
-    };
-}
-
 interface BrowserResult {
     status: "passed" | "failed";
-    renderer: "software" | "hardware" | "unknown";
+    renderer: Renderer;
     environment?: AdapterEnvironment;
     passed: string[];
     skippedAsUnsupported: string[];
@@ -45,16 +43,6 @@ interface BrowserResult {
     browserFlags: string[];
     cleanup: { resource: string; status: string; error?: string }[];
     renderingDevices: { page: string; devices: RenderingDevice[] }[];
-}
-
-interface RenderingDevice {
-    vendor: string;
-    architecture: string;
-    device: string;
-    description: string;
-    isFallbackAdapter: boolean;
-    submissions: number;
-    canvasConfigurations: number;
 }
 
 interface Cdp {
@@ -143,14 +131,7 @@ failures.push(
             await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
             captureBrowserLogs(cdp);
 
-            await navigate(
-                `${origin}/validation.html${process.env.NGNE_BROWSER_INJECT_FAILURE ? "?injectFailure" : ""}`,
-            );
-            await click("document.getElementById('start-validation')?.click()");
-            const validation = await waitForValidation();
-            passed.push(...validation.passed.map((message) => message.replace(/^PASS /, "")));
-            failures.push(...validation.failures);
-            if (validation.status !== "passed") throw new Error(validation.failures.join("; "));
+            await runValidation();
 
             nativePointer = await checkNativePointer(cdp, nativePointer);
             passed.push(
@@ -158,7 +139,7 @@ failures.push(
             );
             environment = await readEnvironment();
             await recordRenderingDevices("validation");
-            renderer = isSoftware(environment) ? "software" : "hardware";
+            renderer = rendererOf(environment);
             if (renderer === "software")
                 skippedAsUnsupported.push("hardware-backed WebGPU execution evidence");
             await checkHello();
@@ -275,6 +256,26 @@ async function click(expression: string): Promise<void> {
     await cdp!.evaluate(expression, true);
 }
 
+async function runValidation(): Promise<void> {
+    try {
+        await navigate(
+            `${origin}/validation.html${process.env.NGNE_BROWSER_INJECT_FAILURE ? "?injectFailure" : ""}`,
+        );
+        await click("document.getElementById('start-validation')?.click()");
+        const validation = await waitForValidation();
+        passed.push(...validation.passed.map((message) => message.replace(/^PASS /, "")));
+        failures.push(...validation.failures);
+        if (validation.status !== "passed") throw new Error(validation.failures.join("; "));
+    } catch (error) {
+        // Attribute the failure to the devices it ran on; never a pass entry.
+        const observation = await observeFailedValidation(cdp!, { now: Date.now, sleep });
+        if (observation.renderingDevices) renderingDevices.push(observation.renderingDevices);
+        environment = observation.environment;
+        renderer = observation.renderer;
+        throw error;
+    }
+}
+
 async function waitForValidation(): Promise<ValidationState> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -293,18 +294,14 @@ async function waitForValidation(): Promise<ValidationState> {
 }
 
 async function readEnvironment(): Promise<AdapterEnvironment> {
-    const text = await cdp!.evaluate<string>(
-        "document.getElementById('webgpu-environment')?.textContent ?? ''",
-    );
-    try {
-        return JSON.parse(text) as AdapterEnvironment;
-    } catch {
-        throw new Error(`WebGPU environment was not machine-readable: ${text}`);
-    }
+    const text = await cdp!.evaluate<string>(ENVIRONMENT_EXPRESSION);
+    const value = parseAdapterEnvironment(text);
+    if (!value) throw new Error(`WebGPU environment was not machine-readable: ${text}`);
+    return value;
 }
 
 async function recordRenderingDevices(page: string): Promise<void> {
-    const devices = await cdp!.evaluate<RenderingDevice[]>("window.__ngneRenderingDevices");
+    const devices = await cdp!.evaluate<RenderingDevice[]>(RENDERING_DEVICES_EXPRESSION);
     renderingDevices.push({ page, devices });
     if (!devices?.some((device) => device.submissions > 0 && device.canvasConfigurations > 0))
         throw new Error(`${page}: no submissions on an observed presentation device`);
@@ -405,16 +402,6 @@ async function waitForPreview(limitMs: number): Promise<void> {
         await sleep(100);
     }
     throw new Error("Preview did not serve the current dist-browser/validation.html");
-}
-
-function isSoftware(value: AdapterEnvironment): boolean {
-    const adapter = value.adapter;
-    return (
-        adapter.isFallbackAdapter ||
-        /swiftshader|software|llvmpipe|lavapipe/i.test(
-            [adapter.vendor, adapter.architecture, adapter.device, adapter.description].join(" "),
-        )
-    );
 }
 
 async function captureScreenshot(): Promise<void> {
