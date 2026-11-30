@@ -50,7 +50,7 @@ test("packed affine fields, attributes and WGSL independently describe the same 
         [4, "corner", 2],
     ])
         assert.ok(shader.includes(`@location(${location}) ${field}: vec${size}<f32>`));
-    assert.match(shader, /straight\.rgb \* straight\.a/);
+    assert.match(shader, /straight\.rgb \* max\(straight\.a, 1\.0\)/);
 });
 
 test("affine conversion preserves centered rotation, signed sizes, UV and tint after camera snapping", () => {

@@ -189,11 +189,15 @@ export async function createQuadRenderer(
                 shader,
             };
         });
-        const blend: GPUBlendComponent = {
+        // Shader colour is premultiplied by the blend itself. Some GPUs quantize a
+        // `one`-factor source colour before blending and round the sum again; source-alpha
+        // factors leave one rounding per channel. The framebuffer stays premultiplied.
+        const alphaBlend: GPUBlendComponent = {
             srcFactor: "one",
             dstFactor: "one-minus-src-alpha",
             operation: "add",
         };
+        const colorBlend: GPUBlendComponent = { ...alphaBlend, srcFactor: "src-alpha" };
         const pipeline = await device.createRenderPipelineAsync({
             layout: resources.pipelineLayout,
             vertex: {
@@ -204,7 +208,7 @@ export async function createQuadRenderer(
             fragment: {
                 module: resources.shader,
                 entryPoint: "fs_main",
-                targets: [{ format, blend: { color: blend, alpha: blend } }],
+                targets: [{ format, blend: { color: colorBlend, alpha: alphaBlend } }],
             },
             primitive: { topology: "triangle-list" },
             multisample: { count: 1 },

@@ -15,6 +15,7 @@ import { checkBrowserPixelSnap } from "../../../../tests/browser-pixel-snap-chec
 import { checkBrowserCameraZoom } from "../../../../tests/browser-camera-zoom-checks.js";
 import { checkBrowserTextureSampling } from "../../../../tests/browser-texture-sampling-checks.js";
 import { checkBrowserSpriteClip } from "../../../../tests/browser-sprite-clip-checks.js";
+import { checkBrowserSpriteAlpha } from "../../../../tests/browser-sprite-alpha-checks.js";
 import { checkBrowserSubmittedWork } from "../../../../tests/browser-submitted-work-checks.js";
 import {
     checkWebGPUEnvironment,
@@ -61,6 +62,7 @@ async function main() {
     await checkBrowserCameraZoom(check);
     await checkBrowserTextureSampling(check);
     await checkBrowserSpriteClip(check);
+    await checkBrowserSpriteAlpha(check);
     await checkBrowserHost(check);
     await checkBrowserLifecycle((condition, message) => check(condition, "WebGPU " + message));
     await checkBrowserImages(check);

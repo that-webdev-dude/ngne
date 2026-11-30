@@ -126,6 +126,8 @@ export class FakeDevice extends EventTarget {
     readonly buffers: { size: number; destroyed: number }[] = [];
     readonly textures: { destroyed: number }[] = [];
     readonly pipelines: object[] = [];
+    /** Descriptor of each pipeline, in creation order with `pipelines`. */
+    readonly pipelineDescriptors: GPURenderPipelineDescriptor[] = [];
     readonly bindings: object[] = [];
     readonly samplers: GPUSamplerDescriptor[] = [];
     /** Sampler descriptor bound by each bind group, in creation order with `bindings`. */
@@ -242,10 +244,11 @@ export class FakeDevice extends EventTarget {
     createShaderModule() {
         return {};
     }
-    async createRenderPipelineAsync() {
+    async createRenderPipelineAsync(descriptor: GPURenderPipelineDescriptor) {
         await this.pipelineWait;
         const pipeline = {};
         this.pipelines.push(pipeline);
+        this.pipelineDescriptors.push(descriptor);
         return pipeline;
     }
     createBindGroup(descriptor: { entries: Iterable<{ resource: unknown }> }) {

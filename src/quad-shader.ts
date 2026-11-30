@@ -101,10 +101,9 @@ export function getQuadShaderSource(): string {
             }
 
             let texColor = textureSample(quadTexture, quadSampler, input.uv);
+            // The blend multiplies colour by alpha clamped to 1; alpha above 1 keeps its gain here.
             let straight = texColor * input.tint;
-            let premultiplied = vec4<f32>(straight.rgb * straight.a, straight.a);
-
-            return premultiplied;
+            return vec4<f32>(straight.rgb * max(straight.a, 1.0), straight.a);
         }
     `;
 }
