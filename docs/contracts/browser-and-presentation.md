@@ -112,6 +112,14 @@ including during recovery and terminal failure, until cancellation, failed creat
 or `dispose()` releases it. Conflicting creation rejects before GPU acquisition;
 different canvases are independent.
 
+Creation has no time limit of its own: while the browser's adapter or device request is
+pending, it waits until the request settles or the signal aborts. To bound it, pass
+`AbortSignal.timeout(ms)`, or `AbortSignal.any([signal, AbortSignal.timeout(ms)])` to keep
+a host abort. The limit covers the whole creation. When it elapses first, creation rejects
+with the signal's reason, a `DOMException` named `TimeoutError`, releases the canvas and
+cleans up late resources as an abort does; a limit that elapses after successful creation
+has no effect.
+
 `ready(signal?)` resolves when the current generation and all live retained images
 are drawable in subsequent submissions; it does not promise display presentation or
 completion of pending manual replacements. Already-ready calls resolve asynchronously;

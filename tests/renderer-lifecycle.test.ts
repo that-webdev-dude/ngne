@@ -1,19 +1,9 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { BrowserGame, Frame, WebGPURenderer, type RendererLifecycleEvent } from "../src/index.js";
-import { deferred, fakeBitmap, fakePlatform } from "./gpu-fixture.js";
+import { deferred, fakeBitmap, fakePlatform, platformFor } from "./gpu-fixture.js";
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
-function platformFor(t: TestContext) {
-    const platform = fakePlatform();
-    const descriptor = Object.getOwnPropertyDescriptor(navigator, "gpu");
-    Object.defineProperty(navigator, "gpu", { configurable: true, value: platform.gpu });
-    t.after(() => {
-        if (descriptor) Object.defineProperty(navigator, "gpu", descriptor);
-        else Reflect.deleteProperty(navigator, "gpu");
-    });
-    return platform;
-}
 function snapshotFor(t: TestContext, image: ImageBitmap): void {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "createImageBitmap");
     Object.defineProperty(globalThis, "createImageBitmap", {

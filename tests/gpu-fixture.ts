@@ -1,3 +1,5 @@
+import type { TestContext } from "node:test";
+
 /** Deliberately simulated GPU. These tests prove control flow, never pixels or hardware support. */
 export function deferred<T>() {
     let resolve: (value: T) => void = () => {};
@@ -88,6 +90,17 @@ export function fakePlatform() {
             prepareDevice = prepare;
         },
     };
+}
+/** A fake platform installed as `navigator.gpu` for one test; the original is restored after it. */
+export function platformFor(t: TestContext) {
+    const platform = fakePlatform();
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, "gpu");
+    Object.defineProperty(navigator, "gpu", { configurable: true, value: platform.gpu });
+    t.after(() => {
+        if (descriptor) Object.defineProperty(navigator, "gpu", descriptor);
+        else Reflect.deleteProperty(navigator, "gpu");
+    });
+    return platform;
 }
 export class FakeDevice extends EventTarget {
     readonly limits = { maxBufferSize: 56 * 16384, maxTextureDimension2D: 8192 };

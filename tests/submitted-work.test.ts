@@ -1,19 +1,9 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { Frame, WebGPURenderer } from "../src/index.js";
-import { deferred, fakePlatform } from "./gpu-fixture.js";
+import { deferred, platformFor } from "./gpu-fixture.js";
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
-function platformFor(t: TestContext) {
-    const platform = fakePlatform();
-    const descriptor = Object.getOwnPropertyDescriptor(navigator, "gpu");
-    Object.defineProperty(navigator, "gpu", { configurable: true, value: platform.gpu });
-    t.after(() => {
-        if (descriptor) Object.defineProperty(navigator, "gpu", descriptor);
-        else Reflect.deleteProperty(navigator, "gpu");
-    });
-    return platform;
-}
 /** Observes settlement without consuming a rejection twice. */
 function track(work: Promise<void>) {
     const record: { state: "pending" | "resolved" | "rejected"; error?: unknown } = {
