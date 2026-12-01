@@ -29,7 +29,7 @@ setup, assets and game logic, including movement, collision and progression.
 For registry installation, pin an exact version in your application:
 
 ```sh
-npm install --save-exact @ngne/core@0.4.0
+npm install --save-exact @ngne/core@0.5.0
 ```
 
 Normal releases use `latest`; prereleases use `next`. Pin the version and commit

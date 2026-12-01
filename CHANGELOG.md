@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
 ### Added
 
 - The renderer contract documents how to bound `WebGPURenderer.create` with a host-chosen limit: pass `AbortSignal.timeout(ms)` as the creation signal, or `AbortSignal.any([signal, AbortSignal.timeout(ms)])` to keep a host abort. When the limit elapses first, including while the browser's adapter or device request never settles, creation rejects with the signal's reason, a `DOMException` named `TimeoutError`, releases the canvas and cleans up late resources as an abort does; a limit that elapses after creation has no effect. Engine behaviour is unchanged and the creation code is the same as in 0.4.0, so the pattern needs no upgrade; creation without a signal still has no time limit of its own. Tests now pin this with adapter and device requests that never settle. See the [renderer contract](docs/contracts/browser-and-presentation.md#renderer).
